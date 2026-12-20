@@ -4,7 +4,6 @@
  * nothing to any control unit.
  *   Sport   : shift lights, rpm / speed / gear, turbo, power, oil and coolant rings
  *   Temp.   : oil and coolant with their last 10 minutes, the rev limit while the oil is cold
- *   Banc    : this car's dyno curves, the engine's point on them, the best torque the car itself reported
  *   Records : g circle, highest values of this session and of all time (data/records.json)
  * Power is torque x rpm, both from the car: an estimate by the engine unit, not a dyno figure.
  */
@@ -17,14 +16,12 @@ const { withAlpha } = require('./kit/canvas');
 const B = require('./bench');
 
 const W = 1600, H = 520;
-const TABS = ['Sport', 'Temp.', 'Banc', 'Records'];
+const TABS = ['Sport', 'Temp.', 'Records'];
 const FES = 'de.bmw.infotainment.drivingexcitement.FES';
 const WATER_WARN = 118, OIL_READY = 80;
 const SWEEP_MS = 1500, HIST_MS = 5000, HIST_N = 121;
 const MAXI = { boost: 2, power: 200, torque: 350 };
-const GREEN = '#2fd27a', YELLOW = '#ffc21a';
-const BIN = 250;                   // rpm per step of the car's own torque curve
-const STAGE1_CH = B.power(B.STAGE1), STOCK_CH = B.power(B.STOCK);
+const GREEN = '#2fd27a';
 // highest values kept: [key, name, unit, decimals, believable up to]
 const RECORDS = [
     ['boost', 'Turbo', 'bar', 2, 3], ['power', 'Puissance', 'ch', 0, 500], ['torque', 'Couple', 'Nm', 0, 700],
@@ -83,10 +80,9 @@ mgu.run({
         car.setRedline(settings.get('redline'));
 
         const FILE = path.join(ctx.dataDir, 'records.json');
-        let curve = {}, demoCurve = {};                       // rpm step -> highest torque the car reported there (best.curve)
         let best = {}, session = {}, dirty = false, page = 0, shownAt = Date.now(), demoWas = false;
         try { best = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; } catch (e) { /* first start */ }
-        if (best.curve && typeof best.curve === 'object') curve = best.curve;
+        delete best.curve;                                    // kept by 0.3.0 only
         const save = () => {
             if (!dirty) return;
             dirty = false;
@@ -115,10 +111,6 @@ mgu.run({
                 if (!(session[k] >= v)) session[k] = v;
                 if (!d.demo && !(best[k] >= v)) { best[k] = v; dirty = true; }
             });
-            if (isNum(d.torque) && d.torque > 0 && d.torque <= 700 && isNum(d.rpm) && d.rpm >= 1000 && d.rpm <= 7000) {
-                const c = d.demo ? demoCurve : curve, k = Math.round(d.rpm / BIN) * BIN;
-                if (!(c[k] >= d.torque)) { c[k] = Math.round(d.torque); if (!d.demo) { best.curve = curve; dirty = true; } }
-            }
             if (isNum(d.gLong) && isNum(d.gLat)) {
                 trail.push([d.gLat, d.gLong]); if (trail.length > 40) trail.shift();
                 gMax.accel = Math.max(gMax.accel, d.gLong); gMax.brake = Math.max(gMax.brake, -d.gLong); gMax.lat = Math.max(gMax.lat, Math.abs(d.gLat));
@@ -187,41 +179,6 @@ mgu.run({
                 isNum(d.oil) ? c : t.dim, { align: 'center', font: 'bold' });
         }
 
-        function drawBench(cv, t, d) {
-            const x = 20, y = 56, w = 1130, h = 452, X0 = 1000, X1 = 7000, TOP = 300;
-            G.panel(cv, t, x, y, w, h);
-            const cx = x + 10, cy = y + 62, cw = w - 30, ch = h - 72;
-            const X = (r) => cx + 54 + (clamp(r, X0, X1) - X0) / (X1 - X0) * (cw - 62), Y = (v) => cy + ch - 26 - clamp(v, 0, TOP) / TOP * (ch - 34);
-            const own = Object.entries(d.demo ? demoCurve : curve).map(([r, nm]) => [Number(r), nm]).sort((a, b) => a[0] - b[0]);
-            G.chart(cv, t, cx, cy, cw, ch, { xMin: X0, xMax: X1, xStep: 1000, yMin: 0, yMax: TOP, yStep: 50, padLeft: 54, padBottom: 26, padRight: 8, padTop: 8,
-                series: [{ pts: B.STOCK, color: withAlpha(t.cold, 0.35), width: 2 }, { pts: STOCK_CH, color: withAlpha(t.sel, 0.4), width: 2 },
-                    { pts: B.STAGE1, color: t.cold, width: 5 }, { pts: STAGE1_CH, color: t.sel, width: 5 }] });
-            own.forEach(([r, nm]) => cv.circle(X(r), Y(nm), 6, YELLOW));
-            [[t.cold, 'Couple (Nm)', 40], [t.sel, 'Puissance (ch)', 260], [withAlpha('#ffffff', 0.4), 'Origine', 510], [YELLOW, 'Couple max vu par ta voiture', 670]].forEach(([c, s, dx]) => {
-                cv.circle(x + dx, y + 34, 8, c); cv.text(s, x + dx + 18, y + 42, 24, t.text, { font: 'label' });
-            });
-            const nm = B.at(B.STAGE1, d.rpm);
-            if (isNum(d.rpm) && d.rpm >= X0) {
-                cv.fillRect(X(d.rpm) - 1, cy + 8, 3, ch - 34, withAlpha('#ffffff', 0.35));
-                [[d.torque, t.cold], [d.power, t.sel]].forEach(([v, c]) => {
-                    if (!isNum(v)) return;
-                    cv.circle(X(d.rpm), Y(v), 16, withAlpha(c, 0.35)); cv.circle(X(d.rpm), Y(v), 10, '#ffffff'); cv.circle(X(d.rpm), Y(v), 6, c);
-                });
-            }
-            G.panel(cv, t, 1160, 56, 420, 222, 'En direct');
-            cv.text(num(d.power) + ' ch', 1265, 170, 54, t.text, { align: 'center', font: 'bold' });
-            cv.text(num(d.torque) + ' Nm', 1475, 170, 54, t.text, { align: 'center', font: 'bold' });
-            cv.text(nm === null ? 'Banc : a partir de 2000 tr/min' : 'Banc ici : ' + num(B.toCh(nm, d.rpm)) + ' ch, ' + num(nm) + ' Nm', 1370, 238, 26, t.accent2, { align: 'center', font: 'label' });
-            G.panel(cv, t, 1160, 286, 420, 222, 'Au banc');
-            const m = B.MAX.stage1, o = B.MAX.stock;
-            cv.text(m.ch + ' ch', 1265, 386, 54, t.sel, { align: 'center', font: 'bold' });
-            cv.text(m.nm + ' Nm', 1475, 386, 54, t.cold, { align: 'center', font: 'bold' });
-            cv.text('a ' + m.chAt, 1265, 422, 22, t.dim, { align: 'center', font: 'label' });
-            cv.text('a ' + m.nmAt, 1475, 422, 22, t.dim, { align: 'center', font: 'label' });
-            cv.text('+' + (m.ch - o.ch) + ' ch', 1265, 476, 34, GREEN, { align: 'center', font: 'bold' });
-            cv.text('+' + (m.nm - o.nm) + ' Nm', 1475, 476, 34, GREEN, { align: 'center', font: 'bold' });
-        }
-
         function drawRecords(cv, t, d) {
             const cx = 250, cy = 282, r = 165, max = 1.2;
             G.panel(cv, t, 20, 56, 460, 452, 'Force G');
@@ -254,17 +211,14 @@ mgu.run({
                     : revLimit(d.oil, red) < red && { text: 'Huile froide', color: t.cold }]);
             const p = (now - shownAt) / SWEEP_MS;
             const s = settings.get('sweep') && p >= 0 && p < 1 ? Math.sin(p * Math.PI) : null;
-            if (page === 0) drawSport(cv, t, d, s); else if (page === 1) drawTemps(cv, t, d); else if (page === 2) drawBench(cv, t, d); else drawRecords(cv, t, d);
+            if (page === 0) drawSport(cv, t, d, s); else if (page === 1) drawTemps(cv, t, d); else drawRecords(cv, t, d);
             if (hotOil || hotWater) cv.strokeRoundRect(6, 46, W - 12, H - 52, 12, 8, withAlpha(t.crit, 0.35 + 0.6 * Math.abs(Math.sin(now / 250))));
             return ui.image('MAIN_GFX', cv);
         };
         if (ui.onVisible) ui.onVisible((name, on) => { if (name === 'MAIN') { if (on) shownAt = Date.now(); else save(); } });
         ctx.onTab((i) => { if (TABS[i]) page = i; return render(); });
         ui.onClick('BTN_PAGE', () => { page = (page + 1) % TABS.length; return render(); });
-        // on the bench page it clears the car's own curve, elsewhere the session's maxima
-        ui.onClick('BTN_RESET', () => {
-            if (page === 2) { curve = {}; demoCurve = {}; best.curve = curve; dirty = true; } else clearSession();
-            return render(); });
+        ui.onClick('BTN_RESET', () => { clearSession(); return render(); });
         settings.onChange((k) => { if (k === 'redline') car.setRedline(settings.get('redline')); });
         ctx.loop('MAIN', 20, render);
     },
