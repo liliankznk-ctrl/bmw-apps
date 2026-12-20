@@ -1,0 +1,38 @@
+{
+  "id": "lk_test",
+  "title": "TEST",
+  "description": "Appli de test : régime, vitesse, températures d'eau et d'huile, et un bouton. Lecture seule.",
+  "version": "0.1.0",
+  "vendor": "custom",
+  "loggingId": "OALT",
+  "iconGlyph": "gauge",
+  "mguHmi": ["ID7"],
+  "requires": { "idrive7-renderd": "2.1.15" },
+  "signals": {
+    "de.bmw.infotainment.vehicle.CDS": {
+      "statusEngineSpeed2": "rs",
+      "statusEngineTemperature": "rs"
+    },
+    "de.bmw.infotainment.vehicle.Vehicle2": {
+      "statusCarSpeed2": "rs"
+    }
+  },
+  "screens": [
+    {
+      "name": "MAIN",
+      "kind": "canvas",
+      "title": "TEST",
+      "buttons": [["BTN_TEST", "Appuie ici"], ["BTN_SETTINGS", "Options"]]
+    }
+  ],
+  "settings": [
+    {"key": "theme", "label": "Couleurs", "type": "choice", "default": "m_tricolour",
+     "options": [["m_tricolour", "M Tricolour"], ["m_red", "M Red"], ["ice", "Ice White"], ["amber", "Night Amber"]]},
+    {"key": "layout", "label": "Affichage", "type": "choice", "default": "full",
+     "options": [["full", "Plein ecran"], ["standard", "Standard"]]},
+    {"key": "renderer", "label": "Moteur graphique", "type": "choice", "default": "auto",
+     "options": [["auto", "GPU"], ["software", "Logiciel"]]},
+    {"key": "demo", "label": "Donnees de demo", "type": "choice", "default": "off",
+     "options": [["off", "Non"], ["on", "Oui"]]}
+  ]
+}
