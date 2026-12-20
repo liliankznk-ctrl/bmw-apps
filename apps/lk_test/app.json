@@ -1,13 +1,17 @@
 {
   "id": "lk_test",
   "title": "TEST",
-  "description": "Appli de test : régime, vitesse, températures d'eau et d'huile, et un bouton. Lecture seule.",
-  "version": "0.1.0",
+  "description": "Tableau de bord sport : régime, turbo, puissance, couple, températures, G et records. Lecture seule.",
+  "version": "0.2.0",
   "vendor": "custom",
   "loggingId": "OALT",
-  "iconGlyph": "gauge",
-  "mguHmi": ["ID7"],
-  "requires": { "idrive7-renderd": "2.1.15" },
+  "iconGlyph": "rpm",
+  "mguHmi": [
+    "ID7"
+  ],
+  "requires": {
+    "idrive7-renderd": "2.1.15"
+  },
   "signals": {
     "de.bmw.infotainment.vehicle.CDS": {
       "statusEngineSpeed2": "rs",
@@ -15,6 +19,21 @@
     },
     "de.bmw.infotainment.vehicle.Vehicle2": {
       "statusCarSpeed2": "rs"
+    },
+    "de.bmw.infotainment.vehicle.CDS2": {
+      "_optional": "page G",
+      "statusLongitudinalAccelerationMassCenter": "rs",
+      "statusLateralAccelerationMassCenter": "rs"
+    },
+    "de.bmw.infotainment.drivingexcitement.FES": {
+      "_optional": "turbo, couple et puissance",
+      "statusSwitchDriveDynamicSport2": "rs",
+      "statusActualValueTorque2": "rs"
+    },
+    "de.bmw.infrastructure.VehicleInformation": {
+      "_optional": "rapport engage",
+      "statusGearboxDrive": "s",
+      "DataPowerTrain2": "s"
     }
   },
   "screens": [
@@ -22,17 +41,127 @@
       "name": "MAIN",
       "kind": "canvas",
       "title": "TEST",
-      "buttons": [["BTN_TEST", "Appuie ici"], ["BTN_SETTINGS", "Options"]]
+      "buttons": [
+        [
+          "BTN_PAGE",
+          "Page suivante"
+        ],
+        [
+          "BTN_RESET",
+          "Remise a zero"
+        ],
+        [
+          "BTN_SETTINGS",
+          "Options"
+        ]
+      ]
     }
   ],
   "settings": [
-    {"key": "theme", "label": "Couleurs", "type": "choice", "default": "m_tricolour",
-     "options": [["m_tricolour", "M Tricolour"], ["m_red", "M Red"], ["ice", "Ice White"], ["amber", "Night Amber"]]},
-    {"key": "layout", "label": "Affichage", "type": "choice", "default": "full",
-     "options": [["full", "Plein ecran"], ["standard", "Standard"]]},
-    {"key": "renderer", "label": "Moteur graphique", "type": "choice", "default": "auto",
-     "options": [["auto", "GPU"], ["software", "Logiciel"]]},
-    {"key": "demo", "label": "Donnees de demo", "type": "choice", "default": "off",
-     "options": [["off", "Non"], ["on", "Oui"]]}
+    {
+      "key": "redline",
+      "label": "Zone rouge",
+      "type": "number",
+      "unit": "tr/min",
+      "default": 6500,
+      "steps": [
+        5500,
+        6000,
+        6500,
+        7000
+      ]
+    },
+    {
+      "key": "oilWarn",
+      "label": "Alerte huile",
+      "type": "number",
+      "unit": "C",
+      "default": 120,
+      "steps": [
+        110,
+        115,
+        120,
+        125,
+        130
+      ]
+    },
+    {
+      "key": "sweep",
+      "label": "Animation au demarrage",
+      "type": "bool",
+      "default": true
+    },
+    {
+      "key": "theme",
+      "label": "Couleurs",
+      "type": "choice",
+      "default": "m_tricolour",
+      "options": [
+        [
+          "m_tricolour",
+          "M Tricolour"
+        ],
+        [
+          "m_red",
+          "M Red"
+        ],
+        [
+          "ice",
+          "Ice White"
+        ],
+        [
+          "amber",
+          "Night Amber"
+        ]
+      ]
+    },
+    {
+      "key": "layout",
+      "label": "Affichage",
+      "type": "choice",
+      "default": "full",
+      "options": [
+        [
+          "full",
+          "Plein ecran"
+        ],
+        [
+          "standard",
+          "Standard"
+        ]
+      ]
+    },
+    {
+      "key": "renderer",
+      "label": "Moteur graphique",
+      "type": "choice",
+      "default": "auto",
+      "options": [
+        [
+          "auto",
+          "GPU"
+        ],
+        [
+          "software",
+          "Logiciel"
+        ]
+      ]
+    },
+    {
+      "key": "demo",
+      "label": "Donnees de demo",
+      "type": "choice",
+      "default": "off",
+      "options": [
+        [
+          "off",
+          "Non"
+        ],
+        [
+          "on",
+          "Oui"
+        ]
+      ]
+    }
   ]
 }
