@@ -1,8 +1,8 @@
 {
   "id": "lk_test",
   "title": "TEST",
-  "description": "Tableau de bord sport : régime, turbo, puissance, couple, températures, G et records. Lecture seule.",
-  "version": "0.2.0",
+  "description": "Tableau de bord sport : régime, turbo, puissance, couple, températures, courbe de banc, G et records. Lecture seule.",
+  "version": "0.3.0",
   "vendor": "custom",
   "loggingId": "OALT",
   "iconGlyph": "rpm",
@@ -60,16 +60,18 @@
   "settings": [
     {
       "key": "redline",
-      "label": "Zone rouge",
+      "label": "Passage de rapport conseille",
       "type": "number",
       "unit": "tr/min",
-      "default": 6500,
+      "default": 6300,
       "steps": [
         5500,
         6000,
+        6300,
         6500,
         7000
-      ]
+      ],
+      "reset": 1
     },
     {
       "key": "oilWarn",
