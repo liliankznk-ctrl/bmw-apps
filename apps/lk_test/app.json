@@ -1,8 +1,8 @@
 {
   "id": "lk_test",
   "title": "TEST",
-  "description": "Tableau de bord sport : régime, turbo, puissance, couple, températures, G et records. Lecture seule.",
-  "version": "0.4.0",
+  "description": "Tableau de bord sport : régime, turbo, puissance, couple, pédale, freinage, températures, G et records. Lecture seule.",
+  "version": "0.5.0",
   "vendor": "custom",
   "loggingId": "OALT",
   "iconGlyph": "rpm",
