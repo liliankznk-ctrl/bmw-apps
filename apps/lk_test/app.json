@@ -2,7 +2,7 @@
   "id": "lk_test",
   "title": "TEST",
   "description": "Tableau de bord sport : régime, turbo, puissance, couple, températures, G et records. Lecture seule.",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "vendor": "custom",
   "loggingId": "OALT",
   "iconGlyph": "rpm",
@@ -34,6 +34,10 @@
       "_optional": "rapport engage",
       "statusGearboxDrive": "s",
       "DataPowerTrain2": "s"
+    },
+    "de.bmw.powertrain.AcceleratorPedal": {
+      "_optional": "pedale d'accelerateur",
+      "AngleAcceleratorPedal": "s"
     }
   },
   "screens": [

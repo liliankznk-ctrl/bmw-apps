@@ -17,7 +17,7 @@ const B = require('./bench');
 
 const W = 1600, H = 520;
 const TABS = ['Sport', 'Temp.', 'Records'];
-const FES = 'de.bmw.infotainment.drivingexcitement.FES';
+const FES = 'de.bmw.infotainment.drivingexcitement.FES', PEDAL = 'de.bmw.powertrain.AcceleratorPedal';
 const WATER_WARN = 118, OIL_READY = 80;
 const SWEEP_MS = 1500, HIST_MS = 5000, HIST_N = 121;
 const MAXI = { boost: 2, power: 200, torque: 350 };
@@ -64,8 +64,14 @@ function dial(cv, t, cx, cy, r, g) {
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        let boost = null, boostLow = null, boostMoved = false;
+        let boost = null, boostLow = null, boostMoved = false, pedal = null;
         const car = new Car(ctx, ['rpm', 'speed', 'temps', 'accel', 'gear', 'torque'], {
+            [PEDAL]: {
+                AngleAcceleratorPedal: (v) => {
+                    const raw = v && v.actualValueAngleAcceleratorPedal;
+                    pedal = isNum(raw) && raw * 0.025 >= -2 && raw * 0.025 <= 102 ? clamp(raw * 0.025, 0, 100) : null;
+                },
+            },
             [FES]: {
                 statusSwitchDriveDynamicSport2: (v) => {
                     const raw = v && v.displayBoostPressure;
@@ -96,6 +102,7 @@ mgu.run({
             if (d.demo) d.boost = d.throttle > 0.9 ? clamp((d.rpm - 1200) / 1500, 0, 1) * 1.35 : 0;
             else d.boost = boostMoved ? boost : null;
             if (d.demo) { const nm = B.at(B.STAGE1, d.rpm); d.torque = nm === null ? 20 : d.throttle > 0.9 ? nm * 0.95 : 40; }
+            d.pedal = d.demo ? (isNum(d.throttle) ? d.throttle * 100 : null) : pedal;
             d.power = isNum(d.torque) && isNum(d.rpm) ? B.toCh(d.torque, d.rpm) : null;
             return d;
         }
@@ -148,6 +155,14 @@ mgu.run({
             cv.text(num(d.torque) + ' Nm', 1330, 452, 30, t.text, { align: 'center', font: 'bold' });
             cv.text('Max ' + num(session.power) + ' ch', 1330, 490, 24, t.accent2, { align: 'center', font: 'label' });
 
+            const pv = s === null ? d.pedal : sw(100), px = 1534, py = 130, ph = 330, pw = 30;
+            cv.roundRect(px, py, pw, ph, 8, t.track);
+            if (isNum(pv) && pv > 0.5) {
+                const h = Math.max(16, ph * clamp(pv, 0, 100) / 100);
+                cv.roundRect(px, py + ph - h, pw, h, 8, pv >= 95 ? t.crit : t.cold);
+            }
+            cv.text(isNum(pv) ? Math.round(pv) + '%' : '--', px + pw / 2, py - 16, 26, t.text, { align: 'center', font: 'bold' });
+            cv.text('Gaz', px + pw / 2, py + ph + 36, 24, t.dim, { align: 'center', font: 'label' });
             [[522, 'Huile', d.oil, OIL_READY, settings.get('oilWarn')], [1078, 'Eau', d.coolant, 70, WATER_WARN]].forEach(([x, name, val, ready, warn]) => {
                 G.ring(cv, t, x, 415, 52, { value: s === null ? val : sw(140), min: 0, max: 140, color: tempColor(t, val, ready, warn), size: 36, thick: 8 });
                 cv.text(name, x, 498, 24, t.dim, { align: 'center', font: 'label' });
