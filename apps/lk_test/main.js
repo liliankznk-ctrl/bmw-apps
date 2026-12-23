@@ -17,7 +17,7 @@ const B = require('./bench');
 
 const W = 1600, H = 520;
 const TABS = ['Sport', 'Temp.', 'Records'];
-const FES = 'de.bmw.infotainment.drivingexcitement.FES', PEDAL = 'de.bmw.powertrain.AcceleratorPedal';
+const FES = 'de.bmw.infotainment.drivingexcitement.FES', DSC = 'de.bmw.chassis.VehicleStabilizationManagement';
 const WATER_WARN = 118, OIL_READY = 80;
 const SWEEP_MS = 1500, HIST_MS = 5000, HIST_N = 121;
 const MAXI = { boost: 2, power: 200, torque: 350 };
@@ -64,17 +64,12 @@ function dial(cv, t, cx, cy, r, g) {
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        let boost = null, boostLow = null, boostMoved = false, pedalRaw = null, pedLo = null, pedHi = null;
+        let boost = null, boostLow = null, boostMoved = false, braking = null;
         const car = new Car(ctx, ['rpm', 'speed', 'temps', 'accel', 'gear', 'torque'], {
-            [PEDAL]: {
-                AngleAcceleratorPedal: (v) => {
-                    // the scale this field uses on this car is unknown (0.025 % reads far too high and jumps):
-                    // the bar runs from the lowest to the highest raw value seen, both kept in data/records.json
-                    const raw = v && v.actualValueAngleAcceleratorPedal;
-                    if (!isNum(raw) || raw < 0 || raw >= 60000) return;
-                    pedalRaw = raw;
-                    if (pedLo === null || raw < pedLo) { pedLo = raw; best.pedLo = raw; dirty = true; }
-                    if (pedHi === null || raw > pedHi) { pedHi = raw; best.pedHi = raw; dirty = true; }
+            [DSC]: {
+                StabilizationManagement: (v) => {
+                    const b = v && v.statusBrakingDriver;
+                    braking = b === undefined || b === null ? null : !(b === 0 || b === '0' || b === false || /NICHT|NOT|INAKTIV|INACTIVE/i.test(String(b)));
                 },
             },
             [FES]: {
@@ -93,9 +88,7 @@ mgu.run({
         const FILE = path.join(ctx.dataDir, 'records.json');
         let best = {}, session = {}, dirty = false, page = 0, shownAt = Date.now(), demoWas = false;
         try { best = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; } catch (e) { /* first start */ }
-        if (isNum(best.pedLo)) pedLo = best.pedLo;
-        if (isNum(best.pedHi)) pedHi = best.pedHi;
-        delete best.curve;                                    // kept by 0.3.0 only
+        delete best.pedLo; delete best.pedHi;                // kept by 0.5.0 only
         const save = () => {
             if (!dirty) return;
             dirty = false;
@@ -109,10 +102,11 @@ mgu.run({
             if (d.demo) d.boost = d.throttle > 0.9 ? clamp((d.rpm - 1200) / 1500, 0, 1) * 1.35 : 0;
             else d.boost = boostMoved ? boost : null;
             if (d.demo) { const nm = B.at(B.STAGE1, d.rpm); d.torque = nm === null ? 20 : d.throttle > 0.9 ? nm * 0.95 : 40; }
-            const span = isNum(pedLo) && isNum(pedHi) ? pedHi - pedLo : 0;
-            d.pedalRaw = d.demo ? null : pedalRaw;
-            d.pedal = d.demo ? (isNum(d.throttle) ? d.throttle * 100 : null)
-                : isNum(pedalRaw) && span > 20 ? clamp((pedalRaw - pedLo) / span * 100, 0, 100) : null;
+            // engine load: torque now against this engine's full-throttle torque at this rpm (dyno sheet);
+            // the car's own pedal signal jumps too much on this car to be shown
+            const full = isNum(d.rpm) ? B.at(B.STAGE1, clamp(d.rpm, 2000, 6454)) : null;
+            d.load = isNum(d.torque) && full ? clamp(d.torque / full * 100, 0, 100) : null;
+            d.braking = d.demo ? (isNum(d.gLong) ? d.gLong < -0.3 : null) : braking;
             d.brakeG = isNum(d.gLong) ? Math.max(0, -d.gLong) : null;
             d.power = isNum(d.torque) && isNum(d.rpm) ? B.toCh(d.torque, d.rpm) : null;
             return d;
@@ -171,19 +165,18 @@ mgu.run({
             cv.roundRect(bx, by, bw, bh, 8, t.track);
             if (isNum(bv) && bv > 0.02) {
                 const h = Math.max(16, bh * clamp(bv / 1.2, 0, 1));
-                cv.roundRect(bx, by + bh - h, bw, h, 8, bv >= 0.8 ? t.crit : '#ff8a1a');
+                cv.roundRect(bx, by + bh - h, bw, h, 8, bv >= 0.8 || d.braking ? t.crit : '#ff8a1a');
             }
             cv.text(isNum(bv) ? bv.toFixed(2) + ' g' : '--', bx + bw / 2, by - 16, 24, t.text, { align: 'center', font: 'bold' });
-            cv.text('Frein', bx + bw / 2, by + bh + 36, 24, t.dim, { align: 'center', font: 'label' });
-            const pv = s === null ? G.smooth('pedal', d.pedal) : sw(100), px = 1534, py = 130, ph = 330, pw = 30;
+            cv.text('Frein', bx + bw / 2, by + bh + 36, 24, d.braking ? t.crit : t.dim, { align: 'center', font: d.braking ? 'bold' : 'label' });
+            const pv = s === null ? G.smooth('load', d.load) : sw(100), px = 1534, py = 130, ph = 330, pw = 30;
             cv.roundRect(px, py, pw, ph, 8, t.track);
             if (isNum(pv) && pv > 0.5) {
                 const h = Math.max(16, ph * clamp(pv, 0, 100) / 100);
                 cv.roundRect(px, py + ph - h, pw, h, 8, pv >= 95 ? t.crit : t.cold);
             }
             cv.text(isNum(pv) ? Math.round(pv) + '%' : '--', px + pw / 2, py - 16, 26, t.text, { align: 'center', font: 'bold' });
-            cv.text('Gaz', px + pw / 2, py + ph + 36, 24, t.dim, { align: 'center', font: 'label' });
-            if (isNum(d.pedalRaw)) cv.text(String(d.pedalRaw), px + pw / 2, py + ph + 62, 18, t.dim, { align: 'center', font: 'label' });
+            cv.text('Charge', px + pw / 2, py + ph + 36, 24, t.dim, { align: 'center', font: 'label' });
             [[522, 'Huile', d.oil, OIL_READY, settings.get('oilWarn')], [1078, 'Eau', d.coolant, 70, WATER_WARN]].forEach(([x, name, val, ready, warn]) => {
                 G.ring(cv, t, x, 415, 52, { value: s === null ? val : sw(140), min: 0, max: 140, color: tempColor(t, val, ready, warn), size: 36, thick: 8 });
                 cv.text(name, x, 498, 24, t.dim, { align: 'center', font: 'label' });
