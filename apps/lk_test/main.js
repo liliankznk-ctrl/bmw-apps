@@ -17,7 +17,8 @@ const B = require('./bench');
 
 const W = 1600, H = 520;
 const TABS = ['Sport', 'Temp.', 'Records'];
-const FES = 'de.bmw.infotainment.drivingexcitement.FES', DSC = 'de.bmw.chassis.VehicleStabilizationManagement';
+const FES = 'de.bmw.infotainment.drivingexcitement.FES', TPMS = 'de.bmw.infotainment.vehicle.TPMS';
+const WHEELS = ['FLH', 'FRH', 'RLH', 'RRH'];       // front left, front right, rear left, rear right
 const WATER_WARN = 118, OIL_READY = 80;
 const SWEEP_MS = 1500, HIST_MS = 5000, HIST_N = 121;
 const MAXI = { boost: 2, power: 200, torque: 350 };
@@ -64,13 +65,14 @@ function dial(cv, t, cx, cy, r, g) {
 mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
-        let boost = null, boostLow = null, boostMoved = false, braking = null;
+        let boost = null, boostLow = null, boostMoved = false;
+        const tyre = { p: {}, t: {}, target: {} };        // bar, deg C, bar; per wheel
         const car = new Car(ctx, ['rpm', 'speed', 'temps', 'accel', 'gear', 'torque'], {
-            [DSC]: {
-                StabilizationManagement: (v) => {
-                    const b = v && v.statusBrakingDriver;
-                    braking = b === undefined || b === null ? null : !(b === 0 || b === '0' || b === false || /NICHT|NOT|INAKTIV|INACTIVE/i.test(String(b)));
-                },
+            [TPMS]: {
+                // 0.1 bar a step (the car's pressure unit set to bar), 0xFFFC and up = no reading
+                statusTyrePressure: (v) => WHEELS.forEach((w) => { const r = v && v['actualValuePressureTyre' + w]; tyre.p[w] = isNum(r) && r < 65532 ? r * 0.1 : null; }),
+                statusTargetTyrePressure: (v) => WHEELS.forEach((w) => { const r = v && v['targetPressureTyre' + w]; tyre.target[w] = isNum(r) && r < 65532 ? r * 0.1 : null; }),
+                statusTyreTemperature: (v) => WHEELS.forEach((w) => { const r = v && v['actualValueTemperatureTyre' + w]; tyre.t[w] = isNum(r) && r !== 65535 && r - 40 <= 150 ? r - 40 : null; }),
             },
             [FES]: {
                 statusSwitchDriveDynamicSport2: (v) => {
@@ -88,7 +90,7 @@ mgu.run({
         const FILE = path.join(ctx.dataDir, 'records.json');
         let best = {}, session = {}, dirty = false, page = 0, shownAt = Date.now(), demoWas = false;
         try { best = JSON.parse(fs.readFileSync(FILE, 'utf8')) || {}; } catch (e) { /* first start */ }
-        delete best.pedLo; delete best.pedHi;                // kept by 0.5.0 only
+        delete best.pedLo; delete best.pedHi; delete best.curve;
         const save = () => {
             if (!dirty) return;
             dirty = false;
@@ -102,12 +104,7 @@ mgu.run({
             if (d.demo) d.boost = d.throttle > 0.9 ? clamp((d.rpm - 1200) / 1500, 0, 1) * 1.35 : 0;
             else d.boost = boostMoved ? boost : null;
             if (d.demo) { const nm = B.at(B.STAGE1, d.rpm); d.torque = nm === null ? 20 : d.throttle > 0.9 ? nm * 0.95 : 40; }
-            // engine load: torque now against this engine's full-throttle torque at this rpm (dyno sheet);
-            // the car's own pedal signal jumps too much on this car to be shown
-            const full = isNum(d.rpm) ? B.at(B.STAGE1, clamp(d.rpm, 2000, 6454)) : null;
-            d.load = isNum(d.torque) && full ? clamp(d.torque / full * 100, 0, 100) : null;
-            d.braking = d.demo ? (isNum(d.gLong) ? d.gLong < -0.3 : null) : braking;
-            d.brakeG = isNum(d.gLong) ? Math.max(0, -d.gLong) : null;
+            d.tyres = d.demo ? { p: { FLH: 2.3, FRH: 2.3, RLH: 2.4, RRH: 2.1 }, t: { FLH: 24, FRH: 25, RLH: 22, RRH: 23 }, target: { FLH: 2.3, FRH: 2.3, RLH: 2.5, RRH: 2.5 } } : tyre;
             d.power = isNum(d.torque) && isNum(d.rpm) ? B.toCh(d.torque, d.rpm) : null;
             return d;
         }
@@ -160,23 +157,16 @@ mgu.run({
             cv.text(num(d.torque) + ' Nm', 1330, 452, 30, t.text, { align: 'center', font: 'bold' });
             cv.text('Max ' + num(session.power) + ' ch', 1330, 490, 24, t.accent2, { align: 'center', font: 'label' });
 
-            // braking force (the car's own deceleration), left edge, full at 1.2 g
-            const bv = s === null ? G.smooth('brake', d.brakeG) : sw(1.2), bx = 36, by = 130, bh = 330, bw = 30;
-            cv.roundRect(bx, by, bw, bh, 8, t.track);
-            if (isNum(bv) && bv > 0.02) {
-                const h = Math.max(16, bh * clamp(bv / 1.2, 0, 1));
-                cv.roundRect(bx, by + bh - h, bw, h, 8, bv >= 0.8 || d.braking ? t.crit : '#ff8a1a');
-            }
-            cv.text(isNum(bv) ? bv.toFixed(2) + ' g' : '--', bx + bw / 2, by - 16, 24, t.text, { align: 'center', font: 'bold' });
-            cv.text('Frein', bx + bw / 2, by + bh + 36, 24, d.braking ? t.crit : t.dim, { align: 'center', font: d.braking ? 'bold' : 'label' });
-            const pv = s === null ? G.smooth('load', d.load) : sw(100), px = 1534, py = 130, ph = 330, pw = 30;
-            cv.roundRect(px, py, pw, ph, 8, t.track);
-            if (isNum(pv) && pv > 0.5) {
-                const h = Math.max(16, ph * clamp(pv, 0, 100) / 100);
-                cv.roundRect(px, py + ph - h, pw, h, 8, pv >= 95 ? t.crit : t.cold);
-            }
-            cv.text(isNum(pv) ? Math.round(pv) + '%' : '--', px + pw / 2, py - 16, 26, t.text, { align: 'center', font: 'bold' });
-            cv.text('Charge', px + pw / 2, py + ph + 36, 24, t.dim, { align: 'center', font: 'label' });
+            // tyres at the screen's edges, each on its own side: front on top, rear below
+            [['FLH', 52, 112], ['RLH', 52, 300], ['FRH', 1548, 112], ['RRH', 1548, 300]].forEach(([w, x, y]) => {
+                const p = d.tyres.p[w], tg = d.tyres.target[w], tp = d.tyres.t[w];
+                const low = isNum(p) && isNum(tg) ? tg - p : 0;
+                const c = !isNum(p) ? t.track : low >= 0.4 ? t.crit : low >= 0.2 ? '#ff8a1a' : GREEN;
+                cv.roundRect(x - 13, y, 26, 58, 9, c);
+                cv.roundRect(x - 7, y + 6, 14, 46, 5, withAlpha('#000000', 0.35));
+                cv.text(num(p, 1), x, y + 100, 38, isNum(p) ? t.text : t.dim, { align: 'center', font: 'bold' });
+                cv.text(isNum(tp) ? Math.round(tp) + '\u00b0C' : 'bar', x, y + 130, 22, t.dim, { align: 'center', font: 'label' });
+            });
             [[522, 'Huile', d.oil, OIL_READY, settings.get('oilWarn')], [1078, 'Eau', d.coolant, 70, WATER_WARN]].forEach(([x, name, val, ready, warn]) => {
                 G.ring(cv, t, x, 415, 52, { value: s === null ? val : sw(140), min: 0, max: 140, color: tempColor(t, val, ready, warn), size: 36, thick: 8 });
                 cv.text(name, x, 498, 24, t.dim, { align: 'center', font: 'label' });
