@@ -2,7 +2,7 @@
   "id": "lk_test",
   "title": "TEST",
   "description": "Tableau de bord sport : régime, turbo, puissance, couple, pneus, températures, G et records. Lecture seule.",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "vendor": "custom",
   "loggingId": "OALT",
   "iconGlyph": "rpm",
@@ -40,6 +40,10 @@
       "statusTyrePressure": "rs",
       "statusTyreTemperature": "rs",
       "statusTargetTyrePressure": "rs"
+    },
+    "de.bmw.chassis.VehicleStabilizationManagement": {
+      "_optional": "etat du DSC",
+      "StabilizationManagement": "s"
     }
   },
   "screens": [

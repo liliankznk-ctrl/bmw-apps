@@ -17,7 +17,7 @@ const B = require('./bench');
 
 const W = 1600, H = 520;
 const TABS = ['Sport', 'Temp.', 'Records'];
-const FES = 'de.bmw.infotainment.drivingexcitement.FES', TPMS = 'de.bmw.infotainment.vehicle.TPMS';
+const FES = 'de.bmw.infotainment.drivingexcitement.FES', TPMS = 'de.bmw.infotainment.vehicle.TPMS', DSC = 'de.bmw.chassis.VehicleStabilizationManagement';
 const WHEELS = ['FLH', 'FRH', 'RLH', 'RRH'];       // front left, front right, rear left, rear right
 const WATER_WARN = 118, OIL_READY = 80;
 const SWEEP_MS = 1500, HIST_MS = 5000, HIST_N = 121;
@@ -66,8 +66,17 @@ mgu.run({
     async start(ctx) {
         const { ui, settings, log } = ctx;
         let boost = null, boostLow = null, boostMoved = false;
-        const tyre = { p: {}, t: {}, target: {} };        // bar, deg C, bar; per wheel
+        const tyre = { p: {}, t: {}, target: {} };
+        let dscFdr = null, dscAsc = null;                  // raw, meaning unchecked: shown as numbers to learn them
+        let launchSince = 0;        // bar, deg C, bar; per wheel
         const car = new Car(ctx, ['rpm', 'speed', 'temps', 'accel', 'gear', 'torque'], {
+            [DSC]: {
+                StabilizationManagement: (v) => {
+                    if (!v) return;
+                    if (v.qualifierFunctionFDR !== undefined) dscFdr = v.qualifierFunctionFDR;
+                    if (v.qualifierFunctionASC !== undefined) dscAsc = v.qualifierFunctionASC;
+                },
+            },
             [TPMS]: {
                 // 0.1 bar a step (the car's pressure unit set to bar), 0xFFFC and up = no reading
                 statusTyrePressure: (v) => WHEELS.forEach((w) => { const r = v && v['actualValuePressureTyre' + w]; tyre.p[w] = isNum(r) && r < 65532 ? r * 0.1 : null; }),
@@ -104,6 +113,12 @@ mgu.run({
             if (d.demo) d.boost = d.throttle > 0.9 ? clamp((d.rpm - 1200) / 1500, 0, 1) * 1.35 : 0;
             else d.boost = boostMoved ? boost : null;
             if (d.demo) { const nm = B.at(B.STAGE1, d.rpm); d.torque = nm === null ? 20 : d.throttle > 0.9 ? nm * 0.95 : 40; }
+            d.dsc = d.demo ? [0, 0] : [dscFdr, dscAsc];
+            // launch: standing still, a drive gear in, the engine held up at 1700+ (brake and throttle together)
+            const inGear = d.stage ? !/^[PNR]$/.test(String(d.stage)) : isNum(d.gear) && d.gear > 0;
+            const held = isNum(d.speed) && d.speed < 1 && isNum(d.rpm) && d.rpm >= 1700 && inGear;
+            if (!held) launchSince = 0; else if (!launchSince) launchSince = Date.now();
+            d.launch = held && Date.now() - launchSince > 400;
             d.tyres = d.demo ? { p: { FLH: 2.3, FRH: 2.3, RLH: 2.4, RRH: 2.1 }, t: { FLH: 24, FRH: 25, RLH: 22, RRH: 23 }, target: { FLH: 2.3, FRH: 2.3, RLH: 2.5, RRH: 2.5 } } : tyre;
             d.power = isNum(d.torque) && isNum(d.rpm) ? B.toCh(d.torque, d.rpm) : null;
             return d;
@@ -167,6 +182,12 @@ mgu.run({
                 cv.text(num(p, 1), x, y + 100, 38, isNum(p) ? t.text : t.dim, { align: 'center', font: 'bold' });
                 cv.text(isNum(tp) ? Math.round(tp) + '\u00b0C' : 'bar', x, y + 130, 22, t.dim, { align: 'center', font: 'label' });
             });
+            // DSC: the raw state numbers, to learn which means on / DTC / off
+            const dv = d.dsc, known = dv.some((x) => x !== null && x !== undefined);
+            cv.circle(522, 262, 48, known ? withAlpha(t.sel, 0.18) : t.track);
+            cv.arc(522, 262, 44, 50, 0, 360, known ? t.sel : t.tick);
+            cv.text('DSC', 522, 274, 30, known ? t.text : t.dim, { align: 'center', font: 'bold' });
+            cv.text(known ? dv.map((x) => (x === null || x === undefined ? '-' : String(x))).join(' / ') : '--', 522, 340, 22, t.dim, { align: 'center', font: 'label' });
             [[522, 'Huile', d.oil, OIL_READY, settings.get('oilWarn')], [1078, 'Eau', d.coolant, 70, WATER_WARN]].forEach(([x, name, val, ready, warn]) => {
                 G.ring(cv, t, x, 415, 52, { value: s === null ? val : sw(140), min: 0, max: 140, color: tempColor(t, val, ready, warn), size: 36, thick: 8 });
                 cv.text(name, x, 498, 24, t.dim, { align: 'center', font: 'label' });
@@ -230,7 +251,14 @@ mgu.run({
                     : revLimit(d.oil, red) < red && { text: 'Huile froide', color: t.cold }]);
             const p = (now - shownAt) / SWEEP_MS;
             const s = settings.get('sweep') && p >= 0 && p < 1 ? Math.sin(p * Math.PI) : null;
-            if (page === 0) drawSport(cv, t, d, s); else if (page === 1) drawTemps(cv, t, d); else drawRecords(cv, t, d);
+            if (page === 0) {
+                drawSport(cv, t, d, s);
+                if (d.launch) {
+                    cv.roundRect(380, 214, 840, 120, 18, '#0b0d12');
+                    cv.roundRect(388, 222, 824, 104, 14, withAlpha(t.crit, 0.75 + 0.25 * Math.abs(Math.sin(now / 180))));
+                    cv.text('LAUNCH CONTROL', 800, 300, 78, '#ffffff', { align: 'center', font: 'bold' });
+                }
+            } else if (page === 1) drawTemps(cv, t, d); else drawRecords(cv, t, d);
             if (hotOil || hotWater) cv.strokeRoundRect(6, 46, W - 12, H - 52, 12, 8, withAlpha(t.crit, 0.35 + 0.6 * Math.abs(Math.sin(now / 250))));
             return ui.image('MAIN_GFX', cv);
         };
