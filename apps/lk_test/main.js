@@ -113,7 +113,7 @@ mgu.run({
             if (d.demo) d.boost = d.throttle > 0.9 ? clamp((d.rpm - 1200) / 1500, 0, 1) * 1.35 : 0;
             else d.boost = boostMoved ? boost : null;
             if (d.demo) { const nm = B.at(B.STAGE1, d.rpm); d.torque = nm === null ? 20 : d.throttle > 0.9 ? nm * 0.95 : 40; }
-            d.dsc = d.demo ? [0, 0] : [dscFdr, dscAsc];
+            d.dsc = d.demo ? [32, 32] : [dscFdr, dscAsc];
             // launch: standing still, a drive gear in, the engine held up at 1700+ (brake and throttle together)
             const inGear = d.stage ? !/^[PNR]$/.test(String(d.stage)) : isNum(d.gear) && d.gear > 0;
             const held = isNum(d.speed) && d.speed < 1 && isNum(d.rpm) && d.rpm >= 1700 && inGear;
@@ -182,12 +182,14 @@ mgu.run({
                 cv.text(num(p, 1), x, y + 100, 38, isNum(p) ? t.text : t.dim, { align: 'center', font: 'bold' });
                 cv.text(isNum(tp) ? Math.round(tp) + '\u00b0C' : 'bar', x, y + 130, 22, t.dim, { align: 'center', font: 'label' });
             });
-            // DSC: the raw state numbers, to learn which means on / DTC / off
-            const dv = d.dsc, known = dv.some((x) => x !== null && x !== undefined);
-            cv.circle(522, 262, 48, known ? withAlpha(t.sel, 0.18) : t.track);
-            cv.arc(522, 262, 44, 50, 0, 360, known ? t.sel : t.tick);
-            cv.text('DSC', 522, 274, 30, known ? t.text : t.dim, { align: 'center', font: 'bold' });
-            cv.text(known ? dv.map((x) => (x === null || x === undefined ? '-' : String(x))).join(' / ') : '--', 522, 340, 22, t.dim, { align: 'center', font: 'label' });
+            // DSC mode from qualifierFunctionFDR, values read on this car: 32 on, 2080 M Dynamic, 224 off
+            const raw = d.dsc[0] !== null && d.dsc[0] !== undefined ? d.dsc[0] : d.dsc[1];
+            const mode = { 32: ['ON', GREEN], 2080: ['MDM', '#ff8a1a'], 224: ['OFF', t.crit] }[Number(raw)];
+            const dc = mode ? mode[1] : t.tick;
+            cv.circle(522, 262, 48, mode ? withAlpha(dc, 0.2) : t.track);
+            cv.arc(522, 262, 44, 50, 0, 360, dc);
+            cv.text(mode ? mode[0] : raw === null || raw === undefined ? '--' : String(raw), 522, 274, mode ? 32 : 22, mode ? t.text : t.dim, { align: 'center', font: 'bold' });
+            cv.text('DSC', 522, 340, 24, t.dim, { align: 'center', font: 'label' });
             [[522, 'Huile', d.oil, OIL_READY, settings.get('oilWarn')], [1078, 'Eau', d.coolant, 70, WATER_WARN]].forEach(([x, name, val, ready, warn]) => {
                 G.ring(cv, t, x, 415, 52, { value: s === null ? val : sw(140), min: 0, max: 140, color: tempColor(t, val, ready, warn), size: 36, thick: 8 });
                 cv.text(name, x, 498, 24, t.dim, { align: 'center', font: 'label' });
