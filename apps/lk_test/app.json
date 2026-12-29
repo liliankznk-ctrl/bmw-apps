@@ -2,7 +2,7 @@
   "id": "lk_test",
   "title": "Pulse",
   "description": "Tableau de bord sport : régime, turbo, puissance, couple, pneus, températures, G et records. Lecture seule.",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "vendor": "custom",
   "loggingId": "OALT",
   "iconGlyph": "rpm",
@@ -68,28 +68,6 @@
     }
   ],
   "settings": [
-    {
-      "key": "badge",
-      "label": "118i au compteur",
-      "type": "bool",
-      "default": true
-    },
-    {
-      "key": "badgePos",
-      "label": "Place du 118i",
-      "type": "choice",
-      "default": "top",
-      "options": [
-        [
-          "top",
-          "Haut du compteur"
-        ],
-        [
-          "map",
-          "Sur la carte"
-        ]
-      ]
-    },
     {
       "key": "redline",
       "label": "Passage de rapport conseille",

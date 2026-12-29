@@ -14,7 +14,6 @@ const G = require('./kit/gauges');
 const Car = require('./kit/car');
 const { withAlpha } = require('./kit/canvas');
 const B = require('./bench');
-const badge = require('./badge');
 
 const W = 1600, H = 520;
 const TABS = ['Sport', 'Temp.', 'Records'];
@@ -96,7 +95,6 @@ mgu.run({
             },
         });
         car.setRedline(settings.get('redline'));
-        badge.start(log, () => settings.get('badge'), '118i', () => settings.get('badgePos'));
 
         const FILE = path.join(ctx.dataDir, 'records.json');
         let best = {}, session = {}, dirty = false, page = 0, shownAt = Date.now(), demoWas = false;
