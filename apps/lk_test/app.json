@@ -2,7 +2,7 @@
   "id": "lk_test",
   "title": "Pulse",
   "description": "Tableau de bord sport : régime, turbo, puissance, couple, pneus, températures, G et records. Lecture seule.",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "vendor": "custom",
   "loggingId": "OALT",
   "iconGlyph": "rpm",
@@ -68,6 +68,12 @@
     }
   ],
   "settings": [
+    {
+      "key": "badge",
+      "label": "118i au compteur",
+      "type": "bool",
+      "default": true
+    },
     {
       "key": "redline",
       "label": "Passage de rapport conseille",
