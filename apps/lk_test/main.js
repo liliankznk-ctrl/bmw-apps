@@ -1,6 +1,6 @@
 'use strict';
 /**
- * TEST - sport dashboard. Read only: it listens to what the car already broadcasts and sends
+ * Pulse - sport dashboard. Read only: it listens to what the car already broadcasts and sends
  * nothing to any control unit.
  *   Sport   : shift lights, rpm / speed / gear, turbo, power, oil and coolant rings
  *   Temp.   : oil and coolant with their last 10 minutes, the rev limit while the oil is cold
